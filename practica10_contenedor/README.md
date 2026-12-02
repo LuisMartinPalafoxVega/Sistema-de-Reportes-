@@ -1,29 +1,25 @@
-# Práctica 10: contenerizar la aplicación de reportes
+# Práctica 10: aplicación de reportes en contenedor
 
-Esta carpeta contiene la unidad de despliegue del Sistema Web de Reportes de Colonias.
-La aplicación expone `GET /reportes` y `GET /health` mediante Flask y puede consultar
-la tabla DynamoDB `ReportesColoniasP07` cuando se ejecuta con `DEMO_MODE=false`.
+La aplicación Flask expone `GET /reportes` y `GET /health`. En modo productivo consulta
+la tabla DynamoDB `ReportesColoniasP07`; `DEMO_MODE=true` devuelve un registro de
+demostración sin llamar a AWS. `/health` muestra el SHA cargado en `RELEASE_VERSION`.
 
-## Archivo de definición
+## Imagen
 
 El `Dockerfile` usa `python:3.12-slim`, instala dependencias antes de copiar el código,
 ejecuta Gunicorn en el puerto 8080 y cambia a un usuario sin privilegios. El archivo
-`.dockerignore` evita incluir credenciales, archivos `.env`, dependencias locales,
-repositorios Git y evidencias.
+`.dockerignore` excluye credenciales, `.env`, dependencias locales, repositorios Git y
+evidencias.
 
 ## Variables de entorno
 
 | Variable | Requerida | Uso |
 | --- | --- | --- |
-| `TABLE_NAME` | No | Tabla DynamoDB; valor predeterminado `ReportesColoniasP07`. |
-| `AWS_REGION` | No | Región AWS; valor predeterminado `us-east-1`. |
-| `DEMO_MODE` | No | `true` usa un registro de demostración para probar el contenedor; `false` consulta DynamoDB. |
-| `PORT` | No | Puerto HTTP interno; valor predeterminado `8080`. |
+| `TABLE_NAME` | No | Tabla DynamoDB; predeterminada `ReportesColoniasP07`. |
+| `AWS_REGION` | No | Región AWS; predeterminada `us-east-1`. |
+| `DEMO_MODE` | No | `true` habilita el registro demo; `false` consulta DynamoDB. |
+| `RELEASE_VERSION` | No | SHA desplegado, visible en `GET /health`. |
+| `PORT` | No | Puerto HTTP interno; predeterminado `8080`. |
 
-## Reducción propuesta
-
-La imagen puede reducirse aún más usando un builder multi-stage y un wheelhouse
-para separar herramientas de compilación del runtime. También se puede fijar un
-archivo de hashes para dependencias y eliminar paquetes que no sean necesarios.
-La imagen final implementada conserva `python:3.12-slim` por su claridad y tamaño
-razonable para esta práctica.
+El workflow usa el rol de tarea de ECS para acceder a DynamoDB. No incluye llaves AWS en
+la imagen ni en el repositorio.

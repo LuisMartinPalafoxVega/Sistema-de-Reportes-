@@ -1,0 +1,101 @@
+name: Entrega continua
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      simulate_test_failure:
+        description: "Simular una prueba fallida para comprobar que no se despliega"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Obtener código y ejecutar pruebas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: practica10_contenedor
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Preparar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: practica10_contenedor/requirements.txt
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt pytest
+      - name: Ejecutar pruebas automatizadas
+        env:
+          CI_SIMULATE_TEST_FAILURE: ${{ github.event_name == 'workflow_dispatch' && inputs.simulate_test_failure && 'true' || 'false' }}
+        run: python -m pytest -q
+
+  deploy:
+    name: Construir, publicar y desplegar
+    needs: test
+    if: needs.test.result == 'success' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      ECR_REPOSITORY: p10-la-costena-app
+      ECS_CLUSTER: P11-LaCostena-Cluster
+      ECS_SERVICE: P11-LaCostena-Reportes
+      ECS_TASK_DEFINITION: P11-LaCostena-Reportes
+      ECS_CONTAINER_NAME: reportes
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Configurar credenciales temporales con OIDC
+        uses: aws-actions/configure-aws-credentials@v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+      - name: Autenticar Docker en ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Construir la imagen con el SHA del cambio
+        id: image
+        env:
+          REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          IMAGE_URI="$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker build \
+            --label org.opencontainers.image.revision="$IMAGE_TAG" \
+            -t "$IMAGE_URI" practica10_contenedor
+          echo "uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+      - name: Publicar la imagen privada
+        run: docker push "${{ steps.image.outputs.uri }}"
+      - name: Obtener la definición actual de la tarea
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$ECS_TASK_DEFINITION" \
+            --query taskDefinition --output json > /tmp/task-definition-source.json
+          jq 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)' \
+            /tmp/task-definition-source.json > /tmp/task-definition.json
+      - name: Asignar imagen y versión visible
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: /tmp/task-definition.json
+          container-name: ${{ env.ECS_CONTAINER_NAME }}
+          image: ${{ steps.image.outputs.uri }}
+          environment-variables: RELEASE_VERSION=${{ github.sha }}
+      - name: Desplegar en ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          desired-count: 1
+          wait-for-service-stability: true
