@@ -12,9 +12,7 @@
       "Effect": "Allow",
       "Action": [
         "ecr:BatchCheckLayerAvailability",
-        "ecr:BatchGetImage",
         "ecr:CompleteLayerUpload",
-        "ecr:GetDownloadUrlForLayer",
         "ecr:InitiateLayerUpload",
         "ecr:PutImage",
         "ecr:UploadLayerPart"
@@ -22,12 +20,15 @@
       "Resource": "arn:aws:ecr:us-east-1:309487860294:repository/p10-la-costena-app"
     },
     {
-      "Sid": "RegisterAndReadOnlyProjectTaskDefinition",
+      "Sid": "DescribeTaskDefinitionForWorkflow",
       "Effect": "Allow",
-      "Action": [
-        "ecs:DescribeTaskDefinition",
-        "ecs:RegisterTaskDefinition"
-      ],
+      "Action": "ecs:DescribeTaskDefinition",
+      "Resource": "*"
+    },
+    {
+      "Sid": "RegisterOnlyProjectTaskDefinition",
+      "Effect": "Allow",
+      "Action": "ecs:RegisterTaskDefinition",
       "Resource": "arn:aws:ecs:us-east-1:309487860294:task-definition/P11-LaCostena-Reportes:*"
     },
     {
