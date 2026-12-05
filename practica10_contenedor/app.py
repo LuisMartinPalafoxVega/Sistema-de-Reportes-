@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 
-import boto3
 from flask import Flask, jsonify, request
 
 
@@ -13,6 +12,7 @@ app = Flask(__name__)
 TABLE_NAME = os.getenv("TABLE_NAME", "ReportesColoniasP07")
 AWS_REGION = os.getenv("AWS_REGION", "us-east-1")
 DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
+RELEASE_VERSION = os.getenv("RELEASE_VERSION", "local")
 
 
 def read_reports(limit: int) -> list[dict]:
@@ -27,6 +27,8 @@ def read_reports(limit: int) -> list[dict]:
             }
         ][:limit]
 
+    import boto3
+
     table = boto3.resource("dynamodb", region_name=AWS_REGION).Table(TABLE_NAME)
     result = table.scan(Limit=limit)
     items = result.get("Items", [])
@@ -36,7 +38,12 @@ def read_reports(limit: int) -> list[dict]:
 
 @app.get("/health")
 def health():
-    return jsonify({"ok": True, "service": "sistema-reportes", "container": True})
+    return jsonify({
+        "ok": True,
+        "service": "sistema-reportes",
+        "container": True,
+        "release": RELEASE_VERSION,
+    })
 
 
 @app.get("/reportes")

@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowOnlyMainOfSistemaDeReportes",
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::309487860294:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:LuisMartinPalafoxVega@198547550/Sistema-de-Reportes-@1408056283:ref:refs/heads/main"
+        }
+      }
+    }
+  ]
+}
